@@ -1,0 +1,34 @@
+# Dependencies and local builds
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+ios/build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+ios/Local.xcconfig
+
+# Local credentials, pairing state, signing and test recordings
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.mobileprovision
+*.provisionprofile
+*.cer
+*.p8
+*.ipa
+*.xcarchive/
+*.xcresult/
+config.json
+voice.json
+*.log
+last-draft.txt
+*.sock
+
+# Development sessions
+.sessions/
+session-transcripts/
+agent-traces/

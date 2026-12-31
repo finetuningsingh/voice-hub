@@ -1,0 +1,23 @@
+{
+  "name": "voice-hub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Talk to Codex on your Mac from a native iPhone app.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node mac/cli.mjs",
+    "test": "node --test mac/test/*.test.mjs"
+  },
+  "dependencies": {
+    "qrcode-terminal": "0.12.0",
+    "ws": "^8.23.4"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/finetuningsingh/voice-hub.git"
+  }
+}

@@ -1,0 +1,3 @@
+// Override APP_BUNDLE_ID and DEVELOPMENT_TEAM in an untracked Local.xcconfig.
+APP_BUNDLE_ID = com.example.voicehub
+#include? "Local.xcconfig"
