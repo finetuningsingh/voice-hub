@@ -2,7 +2,7 @@
 type: Guide
 title: Install and use Voice Hub
 description: Set up the Mac bridge, connect Codex hooks, sign the iPhone app and verify a spoken turn.
-timestamp: 2026-12-31T00:37:59-05:00
+timestamp: 2027-01-02T00:08:20-05:00
 ---
 
 # Install and use Voice Hub
@@ -18,15 +18,15 @@ brew install --cask codex
 
 Run `codex` in a project folder and finish signing in. Open the Voice Hub checkout in Terminal and run `npm ci --ignore-scripts`. The checked-in Xcode project is ready to open.
 
-Make `GEMINI_API_KEY` and `OPENAI_API_KEY` available to the shell that starts Voice Hub through your usual credential manager. You can also enter them for this Terminal session using zsh’s hidden input.
+Make `OPENAI_API_KEY` available to the shell that starts Voice Hub. The Mac uses this key for live dictation and spoken replies. You can use your credential manager or enter the key for this Terminal session using zsh’s hidden input.
 
 ```zsh
-read -rs 'GEMINI_API_KEY?Gemini API key (hidden) '
-echo
 read -rs 'OPENAI_API_KEY?OpenAI API key (hidden) '
 echo
-export GEMINI_API_KEY OPENAI_API_KEY
+export OPENAI_API_KEY
 ```
+
+The default transcription model is `gpt-live-transcribe`. For an existing installation, start a new session on the iPhone. You can keep the current app and pairing. Setting `sttBackend` in the Mac data directory’s `voice.json` to `gemini` or `deepgram` explicitly selects another transcription provider and requires its key. No provider switch happens on error.
 
 The bridge starts its own tmux server for voice sessions. If you rotate a key and old sessions keep using the previous value, finish those sessions and start a fresh one. Keep credentials out of the checkout and shell history.
 

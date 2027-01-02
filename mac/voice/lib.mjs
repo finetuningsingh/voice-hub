@@ -96,7 +96,7 @@ export function stripTerminalSpokenSendCommand(text) {
  */
 export function detectSpokenSendCommand(committedTranscript, eligibility) {
   const backendFinal =
-    eligibility.backend === "gemini"
+    eligibility.backend === "gemini" || eligibility.backend === "openai"
       ? eligibility.authoritativeFinal === true
       : Boolean(eligibility.isFinal && eligibility.speechFinal);
   if (!backendFinal || eligibility.spokenSendAlreadyTriggered) {
@@ -336,4 +336,14 @@ export function sanitizeForPty(text) {
     .replace(/[\x00-\x1f\x7f]/g, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+// No implicit provider switch if a profile is misspelled or a key is missing.
+export function transcriptionKey(backend) {
+  switch (backend) {
+    case "openai": return "OPENAI_API_KEY";
+    case "gemini": return "GEMINI_API_KEY";
+    case "deepgram": return "DEEPGRAM_API_KEY";
+    default: return null;
+  }
 }

@@ -12,7 +12,7 @@ The Mac runs Codex in a terminal. The iPhone shows the conversation and streams 
 
 - A Mac with Xcode, Node.js 24 or newer, Python 3.10 or newer, tmux, OpenSSL and a signed-in Codex CLI. The project was tested with Xcode 27.3 and Codex CLI 0.180.0 on Apple silicon.
 - An iPhone running iOS 17 or newer, an Apple account for signing, and the same local network as your Mac.
-- `GEMINI_API_KEY` and `OPENAI_API_KEY` exported in the Mac shell. Gemini transcribes your speech and OpenAI synthesizes spoken replies. Both APIs can incur charges.
+- `OPENAI_API_KEY` exported in the Mac shell. OpenAI transcribes dictation and reads replies aloud. Both uses can incur charges.
 
 ## Install
 
@@ -61,7 +61,7 @@ Pairing is saved in the iPhone Keychain. After restarting the Mac, run `./voice-
 
 Voice Hub inherits your Codex approval and sandbox settings. A paired phone can see recent conversation titles, folder names, and terminal output. It can start sessions and act on approval prompts. Run the bridge on a trusted network and keep port 8790 off the public internet.
 
-While a conversation is open, the microphone stays ready for hands-free use. Audio leaves the iPhone during dictation. The Mac forwards that audio to the speech recognition provider and sends reply text to OpenAI for speech. API keys stay on the Mac. See [local storage and network traffic](docs/how-it-works.md#data-and-storage).
+While a conversation is open, the microphone stays ready for hands-free use. Audio leaves the iPhone during dictation. By default, the Mac sends detected speech to OpenAI for transcription and sends reply text to OpenAI for readback. API keys stay on the Mac. See [local storage and network traffic](docs/how-it-works.md#data-and-storage).
 
 If you lose your phone or share the code by mistake, stop the bridge with Control-C, run `./voice-hub reset`, then restart it. This invalidates all previous pairings. [Troubleshooting and recovery](docs/setup.md#troubleshooting) covers the remaining steps.
 

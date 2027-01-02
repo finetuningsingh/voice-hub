@@ -2,7 +2,7 @@
 type: Architecture
 title: How Voice Hub works
 description: How a paired iPhone exchanges audio, messages and terminal controls with a Mac running Codex.
-timestamp: 2026-12-31T00:37:59-05:00
+timestamp: 2027-01-02T00:08:20-05:00
 ---
 
 # How Voice Hub works
@@ -41,6 +41,8 @@ Each binary frame has a four-byte, big-endian sequence number followed by mono, 
 | iPhone to Mac | 16 kHz | Recording identifier |
 | Mac to iPhone | 24 kHz | Playback frame identifier |
 
+The Mac detects speech locally in 16 kHz mono audio and converts it to 24 kHz before sending it to OpenAI. A spoken Send command requires a final transcript. A manual send waits for all pending results, including the last word. If transcription fails, review the draft before sending.
+
 The [phone audio adapter](../mac/voice/phone-io.mjs) retains unplayed audio. On reconnect the phone reports which frames it received and which it played. The engine resends missing frames and waits for the last playback acknowledgment before resuming hands-free input. The phone can buffer about a minute of unacknowledged dictation during a disconnect.
 
 ## Data and storage
@@ -49,9 +51,8 @@ The [phone audio adapter](../mac/voice/phone-io.mjs) retains unplayed audio. On 
 | --- | --- |
 | iPhone | Pairing in Keychain, recent folders and titles, prompts, replies and audio buffers for the active app |
 | Mac | Codex sessions and files, the speech provider keys supplied by your environment, and local bridge data |
-| Gemini | Audio sent for transcription by the default speech recognition backend |
-| OpenAI | Text sent for spoken replies, plus requests made by your Codex CLI |
-| Optional Deepgram backend | Audio for transcription if explicitly selected instead of Gemini |
+| OpenAI | Detected speech for live transcription by default, text for spoken replies and requests made by the Codex CLI |
+| Optional Gemini or Deepgram backend | Audio for transcription only when you explicitly select that provider |
 
 The default Mac data directory is `~/.local/share/voice-hub/`. The bridge stores its credentials in `config.json` and `key.pem`, its certificate in `cert.pem`, and its local socket at `link.sock`. The engine can store a diagnostic log and the latest draft in `engine.log` and `last-draft.txt`. Keep the directory private. The phone does not need a copy of the API keys.
 

@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import qrcode from "qrcode-terminal";
 import { TMUX_SOCKET, listSessions } from "./codex.mjs";
+import { transcriptionKey } from "./voice/lib.mjs";
 import { startServer } from "./server.mjs";
 import { macHosts, openState, pairingLink } from "./state.mjs";
 
@@ -25,6 +26,17 @@ function hookConfig() {
   return { hooks: Object.fromEntries(events.map((event) => [event, [group]])) };
 }
 
+function configuredBackend() {
+  const dir = process.env.VOICE_HUB_HOME || path.join(os.homedir(), ".local/share/voice-hub");
+  const read = file => {
+    try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return {}; }
+  };
+  const args = read(path.join(dir, "config.json")).codexArgs;
+  const index = Array.isArray(args) ? args.lastIndexOf("--voice-backend") : -1;
+  if (index >= 0) return args[index + 1];
+  return read(path.join(dir, "voice.json")).sttBackend ?? "openai";
+}
+
 function problems() {
   const found = [];
   if (Number(process.versions.node.split(".")[0]) < 24) found.push("Node 24 or later is needed: brew install node");
@@ -33,7 +45,11 @@ function problems() {
   if (spawnSync("python3", ["-c", "import sys; sys.exit(sys.version_info < (3, 10))"]).status !== 0) {
     found.push("Install Python 3.10 or later with brew install python");
   }
-  for (const [name, use] of [["OPENAI_API_KEY", "spoken replies"], ["GEMINI_API_KEY", "speech recognition"]]) {
+  const sttKey = transcriptionKey(configuredBackend());
+  if (!sttKey) found.push("Unknown voice backend. Choose openai, gemini or deepgram.");
+  const required = new Map([["OPENAI_API_KEY", "spoken replies"]]);
+  if (sttKey) required.set(sttKey, sttKey === "OPENAI_API_KEY" ? "dictation and spoken replies" : "dictation");
+  for (const [name, use] of required) {
     if (!process.env[name]?.trim()) found.push(`${name} is missing from your environment (${use})`);
   }
   const hooks = path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "hooks.json");

@@ -70,7 +70,7 @@ class CodexHost:
         i = iter(args)
         for arg in i:
             if arg == "--voice-help":
-                print("codexv [--voice-converse | --voice-silent] [--voice-backend gemini|deepgram] [codex arguments]")
+                print("codexv [--voice-converse | --voice-silent] [--voice-backend openai|gemini|deepgram] [codex arguments]")
                 print("Ctrl+X dictate/insert · bingo or Enter sends · Esc cancels")
                 print("Ctrl+G stop speech · Ctrl+T toggle speech · Ctrl+] hands-free · Ctrl+R replay")
                 raise SystemExit(0)
@@ -78,8 +78,8 @@ class CodexHost:
                 flags.append("--" + arg.removeprefix("--voice-"))
             elif arg == "--voice-backend":
                 backend = next(i, "")
-                if backend not in ("gemini", "deepgram"):
-                    raise SystemExit("--voice-backend needs gemini or deepgram")
+                if backend not in ("openai", "gemini", "deepgram"):
+                    raise SystemExit("--voice-backend needs openai, gemini or deepgram")
                 flags.extend(["--backend", backend])
             elif arg == "--":
                 remaining.extend([arg, *i])

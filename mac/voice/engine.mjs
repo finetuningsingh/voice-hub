@@ -4,6 +4,7 @@
 
 import input, { playOutput, stopSpeechOutput, closeOutput } from "./phone-io.mjs";
 import fs from "node:fs";
+import { OpenAITranscription } from "./openai-stt.cjs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -27,6 +28,7 @@ import {
   reduceGeminiServerMessage,
   sanitizeForPty,
   stripTerminalSpokenSendCommand,
+  transcriptionKey,
 } from "./lib.mjs";
 
 const stateDir = process.env.VOICE_HUB_HOME || path.join(os.homedir(), ".local", "share", "voice-hub");
@@ -62,7 +64,7 @@ function saveDraftBackup(text) {
 }
 
 const DEFAULT_CONFIG = {
-  sttBackend: "gemini",
+  sttBackend: "openai",
   geminiModel: "gemini-3.5-transcribe-live",
   geminiMode: "verbatim",
   language: "en",
@@ -110,7 +112,7 @@ async function playSound(kind) {
 const args = process.argv.slice(2);
 const sockPath = args[0];
 if (!sockPath) {
-  process.stderr.write("Usage: engine.mjs <socket-path> [--converse] [--silent] [--backend gemini|deepgram] [--mic <dev>]\n");
+  process.stderr.write("Usage: engine.mjs <socket-path> [--converse] [--silent] [--backend openai|gemini|deepgram] [--mic <dev>]\n");
   process.exit(1);
 }
 
@@ -421,7 +423,7 @@ function speakText(rawText, { ignoreEnabled = false, armConverse = true } = {}) 
 let activeStt = null;
 
 function formatRecBanner(backend, _text = "") {
-  const tag = backend === "gemini" ? "GEMINI" : "DEEPGRAM";
+  const tag = backend.toUpperCase();
   return ` 🎙️ REC [${tag}]  │  say "green apple"/"bingo" or Enter=send · Ctrl+X=insert · Esc=cancel `;
 }
 
@@ -438,18 +440,23 @@ function startStt({ source = "hotkey" } = {}) {
   // Barge-in: cut off any active TTS immediately before opening the mic
   stopTts();
 
-  const backend = config.sttBackend === "deepgram" ? "deepgram" : "gemini";
-  const apiKey =
-    backend === "gemini"
-      ? (process.env.GEMINI_API_KEY?.trim() || "")
-      : (process.env.DEEPGRAM_API_KEY?.trim() || "");
-
+  const backend = config.sttBackend;
+  const keyName = transcriptionKey(backend);
+  if (!keyName) {
+    playSound("error");
+    showBanner("Unknown voice backend. Choose openai, gemini or deepgram.");
+    return;
+  }
+  const apiKey = process.env[keyName]?.trim();
   if (!apiKey) {
     playSound("error");
-    showBanner(`Missing ${backend === "gemini" ? "GEMINI_API_KEY" : "DEEPGRAM_API_KEY"}`, { ttlMs: 3500 });
+    showBanner('Missing ' + keyName, { ttlMs: 3500 });
     return;
   }
 
+  let openai = null;
+  const openaiParts = [];
+  let openaiPreview = "";
   let finished = false;
   let spokenSendTriggered = false;
   let stopRequested = false;
@@ -478,6 +485,7 @@ function startStt({ source = "hotkey" } = {}) {
   }, sessionDurationMs);
 
   const getCurrentTranscript = () => {
+    if (backend === "openai") return joinTranscriptParts(openaiParts, openaiPreview);
     if (backend === "gemini") {
       return joinTranscriptParts(geminiState.finalizedParts, geminiState.interimText);
     }
@@ -488,6 +496,7 @@ function startStt({ source = "hotkey" } = {}) {
   const maybeBackupDraft = (text) => saveDraftBackup(text);
 
   const cleanupResources = () => {
+    openai?.close();
     clearTimeout(safetyTimer);
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);
@@ -571,6 +580,13 @@ function startStt({ source = "hotkey" } = {}) {
   const requestStopAndDeliver = (submit) => {
     if (finished || stopRequested) return;
     stopRequested = true;
+    if (openai) {
+      // The phone closes synchronously. The Mac helper drains its last frames first.
+      const timer = setTimeout(() => preserveAndStop("Microphone did not close. Draft kept."), 10000);
+      pendingFinalizeAction = { submit, timer };
+      try { recorder.kill("SIGINT"); } catch { preserveAndStop("Could not stop recording. Draft kept."); }
+      return;
+    }
     try { recorder.kill("SIGINT"); } catch {}
 
     // Sent before the first connection was ready: the words are all still
@@ -868,10 +884,50 @@ function startStt({ source = "hotkey" } = {}) {
   if (source !== "converse") playSound("start");
   showBanner(formatRecBanner(backend, ""), { persist: true });
   logEvent(`STT started (backend=${backend}, source=${source})`);
-  connectSocket(false);
+  if (backend === "openai") {
+    try {
+      openai = new OpenAITranscription({
+        key: apiKey,
+        language: config.language,
+        onText(words, final) {
+          if (finished) return;
+          openaiPreview = final ? "" : words;
+          if (final && words) openaiParts.push(words);
+          const text = sanitizeForPty(getCurrentTranscript());
+          maybeBackupDraft(text);
+          if (!stopRequested && final && words && detectSpokenSendCommand(text, {
+            backend, authoritativeFinal: true, spokenSendAlreadyTriggered: spokenSendTriggered,
+          })) {
+            spokenSendTriggered = true;
+            // completeWithText strips the terminal command exactly once.
+            completeWithText(text, { submit: true });
+          } else {
+            broadcast({ event: "live_text", text });
+          }
+        },
+        onEnd() {
+          if (!finished && pendingFinalizeAction) {
+            completeWithText(getCurrentTranscript(), { submit: pendingFinalizeAction.submit });
+          }
+        },
+        onError(reason) {
+          preserveAndStop("OpenAI " + reason + ". Dictation stopped. Review your draft.");
+        },
+      });
+    } catch {
+      preserveAndStop("Could not start OpenAI transcription. Check Node and OPENAI_API_KEY.");
+      return;
+    }
+  } else {
+    connectSocket(false);
+  }
 
   // Stream 100ms PCM frames from recorder -> WebSocket (buffering seamlessly across reconnects)
   recorder.stdout.on("data", (rawChunk) => {
+    if (openai) {
+      if (!finished) openai.push(rawChunk);
+      return;
+    }
     if (finished || stopRequested) return;
     const chunk = rawChunk instanceof Uint8Array ? rawChunk : new Uint8Array(rawChunk);
     const { remainder, chunks } = rechunkPcm(pcmRemainder, chunk, false);
@@ -893,6 +949,12 @@ function startStt({ source = "hotkey" } = {}) {
   });
 
   recorder.on("close", (code) => {
+    if (openai && !finished && stopRequested) {
+      clearTimeout(pendingFinalizeAction.timer);
+      if (code) preserveAndStop("Microphone stopped unexpectedly. Draft kept.");
+      else openai.finish();
+      return;
+    }
     if (!finished && !stopRequested) {
       logEvent(`recorder exited unexpectedly (code=${code})`);
       preserveAndStop("Mic stream stopped — draft kept in prompt");
@@ -1021,7 +1083,7 @@ function handleCommand(msg, socket) {
         converseOnce = true;
         config.ttsEnabled = true;
       }
-      if (msg.backend === "gemini" || msg.backend === "deepgram") {
+      if (transcriptionKey(msg.backend)) {
         config.sttBackend = msg.backend;
       }
       broadcastState();
